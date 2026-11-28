@@ -12,8 +12,6 @@ UDトークのWeb公開ページから、新しく確定した発話を取得し
 
 ## 必要なもの
 
-- Node.js 22以降
-- pnpm
 - OBS Studio 28以降
 - UDトークで「ウェブで公開」を有効にしたトーク
 
@@ -21,11 +19,13 @@ UDトークのWeb公開ページから、新しく確定した発話を取得し
 
 ### アプリをダウンロードする（Git不要）
 
-[リリースページ](https://github.com/sakots/udobs/releases/latest)の「Assets」から、`udobs-バージョン.zip`・`udobs-バージョン.tar.gz`・`udobs-バージョン.7z` のいずれかをダウンロードして展開してください。内容は同じです。Windowsでは通常 `.zip`、Linuxでは `.tar.gz` を使えます。`.7z` の展開には7-Zipなどが必要です。
+[リリースページ](https://github.com/sakots/udobs/releases/latest)の「Assets」から、使うOSに合う配布物をダウンロードして展開してください。Windows（x64）は `udobs-バージョン-windows-x64.zip`、Linux（x64）は `udobs-バージョン-linux-x64.tar.gz` が標準です。同じOS向けの `.zip`・`.tar.gz`・`.7z` は内容が同じです。`.7z` の展開には7-Zipなどが必要です。
 
-展開した `udobs-バージョン` フォルダをターミナルで開き、以下の準備を進めます。Gitのインストールや `git clone` は不要です。Node.js 22以降とpnpmは別途インストールしてください。依存パッケージは初回の `pnpm install` でダウンロードするため、インターネット接続が必要です。
+配布物にはNode.jsと必要な依存パッケージを同梱しています。Node.js・pnpm・Gitのインストールや `pnpm install` は不要です。Node.jsの実行に対応する通常のWindows／Linux環境を使ってください。Linuxのmusl環境（Alpineなど）、ARM、macOS向けの配布物はありません。
 
-更新時は新しい版を別フォルダに展開し、以前の `.env` をコピーしてから `pnpm install` を実行してください。配布物に個人の `.env` や会話ログは含まれません。
+展開したフォルダに設定ファイル `.env` を作成し、Windowsは `start.cmd`、Linuxは `./start.sh` で起動します。ZIP内を直接開かず、フォルダ全体を展開してください。`runtime/` や `node_modules/` も削除しないでください。
+
+更新時は新しい版を別フォルダに展開し、以前の `.env` だけをコピーしてください。配布物に個人の `.env` や会話ログは含まれません。「Source code」の自動生成アーカイブや旧版のOS名なしアーカイブにはNode.jsを同梱していません。
 
 ### UDトークとOBSを準備する
 
@@ -37,11 +37,7 @@ OBSでは「ツール」→「WebSocketサーバー設定」を開き、サー�
 
 ### アプリの設定を保存する
 
-プロジェクトのフォルダで依存パッケージをインストールしてください。
-
-```bash
-pnpm install
-```
+リリース配布物では依存パッケージのインストールは不要です。
 
 [.env.example](.env.example)をコピーして、同じフォルダに `.env` を作成します。
 
@@ -123,11 +119,19 @@ OBS_PREVIOUS_INPUT_NAME=字幕_ひとつ前
 
 ## 起動と終了
 
-設定を保存したら、プロジェクトのフォルダで起動してください。
+設定を保存したら、展開したフォルダで起動してください。WindowsのPowerShell:
+
+```powershell
+.\start.cmd
+```
+
+Linux:
 
 ```bash
-pnpm start
+./start.sh
 ```
+
+Linuxで実行権限が失われた場合は `sh ./start.sh` でも起動できます。ランチャーは配布物のフォルダを基準に `.env` を読み、同じ場所の `logs/` にログを保存します。コマンドライン引数もそのまま渡せます（例: `./start.sh --help`）。
 
 OBSの認証完了と、各URLの接続完了が表示されれば接続完了です。1件の場合の例です。
 
@@ -140,11 +144,7 @@ UDトークで話すと、Web公開に届いた確定発話をOBSの字幕とし
 
 終了するにはターミナルで `Ctrl+C` を押してください。Windowsでは `Ctrl+Break` も使えます。設定を変更した場合は、アプリを再起動すると反映されます。
 
-pnpm経由では、中断時に `ELIFECYCLE` と表示されることがあります。pnpmの終了コード表示を避けたい場合は、次のコマンドで起動してください。どちらの起動方法でもTypeScriptをビルドします。
-
-```bash
-node scripts/start.mjs
-```
+ソースから開発・実行する場合だけNode.js 22以降とpnpmを用意し、`pnpm install` → `pnpm start` を使います。`node scripts/start.mjs` でもビルドして起動できます。pnpm経由の中断で表示されることがある `ELIFECYCLE` と、アプリの終了失敗は区別してください。リリース配布物の起動ではビルドやpnpmを使いません。
 
 ## ログの保存
 

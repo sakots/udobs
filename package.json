@@ -10,7 +10,8 @@
     "start": "node scripts/start.mjs",
     "test": "pnpm run build && node --test dist/test/*.js",
     "release:pack": "node scripts/package-release.mjs",
-    "test:release": "node --test test/release.test.mjs"
+    "test:release": "node --test test/release.test.mjs",
+    "test:release:smoke": "node --test test/release-smoke.test.mjs"
   },
   "engines": {
     "node": ">=22"

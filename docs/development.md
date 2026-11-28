@@ -98,10 +98,12 @@ git diff --check
 
 ## リリース配布
 
-利用者向けにGit不要のソース配布物を `.zip`・`.tar.gz`・`.7z` で公開します。Node.jsとpnpmは同梱せず、展開後はREADMEどおり `pnpm install` → 設定 → `pnpm start` で起動します。
+利用者向けにはNode.jsと本番依存パッケージを同梱したWindows x64・Linux x64用の配布物を公開します。開発用の `pnpm start` は従来どおりビルドしますが、配布物はビルドせず `start.cmd`／`start.sh` から同梱ランタイムで起動します。macOS・ARM・musl環境向けは対象外です。
 
-配布物は `pnpm release:pack` で `release/udobs-バージョン.*` に作成します。作成には `zip`・`tar`・`7z` コマンドが必要です。`pnpm test:release` は3形式を実際に展開し、必要なファイルと秘密情報の除外を検証します。
+`pnpm build` 後に `pnpm release:pack` を実行すると、実行中のNode.jsと同じOS・アーキテクチャの `release/udobs-バージョン-{windows,linux}-x64.{zip,tar.gz,7z}` を作成します。作成には `7z` と `tar` が必要です。Node.js公式配布ディレクトリから実行している場合は、そのNodeバイナリと `LICENSE` を収集します。別のディレクトリを使う場合は `pnpm release:pack --node-root <Node公式配布物の展開先>` を指定してください。対応するOS・x64の公式配布物を使います。
 
-含めるものは実装・テスト・起動／配布スクリプト、`package.json`・ロックファイル・TypeScript設定、README・更新履歴・ライセンス・設定例・`.gitignore`・`docs/`・現行仕様と仕様設定です。許可リストで収集し、個人の `.env`、`logs/`、`.git/`、`node_modules/`、生成済み `dist/`、進行中／過去の変更資料は含めません。
+配布物は許可リストで収集し、コンパイル済み `dist/src/`、`undici`、Node.js本体とそのライセンス・バージョン情報、OS別ランチャー、設定例、README・更新履歴・アプリのライセンス、`docs/` と現行仕様を含めます。個人の `.env`、`logs/`、`.git/`、無関係なローカル依存、開発依存、ソース・テスト、進行中／過去の変更資料は含めません。Node.jsや依存パッケージの更新時は同梱配布物も作り直してください。
 
-公開時は `package.json` と更新履歴のバージョンを更新し、同じ `vバージョン` のタグをpushします。GitHub Actionsがテスト、配布物の検証、3形式の作成を行い、GitHub Releasesへ添付します。既存タグに対してはActionsの「Release archives」を手動実行し、対象タグを指定して再作成できます。タグと `package.json` のバージョンが一致しない場合は公開しません。
+`pnpm test:release` は小さな合成配布物を3形式で展開し、秘密情報の除外、依存の読込、引数・終了コード・設定の基準位置を検証します。`pnpm test:release:smoke` は実際に作成した配布物を空白入りのパスへ展開し、PATHからNode.js・pnpmを除いた状態でヘルプと設定エラーによる終了を確認します。
+
+公開時は `package.json` と更新履歴のバージョンを更新し、同じ `vバージョン` のタグをpushします。GitHub ActionsがWindows／Linuxでテスト、各OSの配布物作成、同梱ランタイムでの起動検証を行い、両方の成功後に6アーカイブをGitHub Releasesへ添付します。既存タグに対してはActionsの「Release archives」を手動実行できますが、そのタグ内のスクリプトで作成するため、古いタグのソース配布が自動でNode同梱に変わるわけではありません。タグと `package.json` のバージョンが一致しない場合は公開しません。

@@ -18,11 +18,19 @@ concurrency:
   group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
 jobs:
-  release:
-    runs-on: ubuntu-latest
-    env:
-      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,25 +39,42 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+          architecture: x64
           cache: pnpm
       - name: Check release version
         run: |
           test "$RELEASE_TAG" = "v$(node -p "JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).version")"
           git show-ref --verify "refs/tags/$RELEASE_TAG"
-      - name: Install archive tools
-        run: sudo apt-get update && sudo apt-get install -y zip p7zip-full
+      - name: Install Linux archive tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y p7zip-full
+      - name: Enable Windows archive tools
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: '"$env:ProgramFiles\7-Zip" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append'
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm test:release
       - run: pnpm release:pack
-      - name: Smoke test extracted setup
-        run: |
-          version="$(node -p "JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).version")"
-          tar -xzf "release/udobs-$version.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/udobs-$version"
-          pnpm install --frozen-lockfile
-          pnpm build
-          node dist/src/index.js --help
+      - run: pnpm test:release:smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable-${{ matrix.os }}
+          path: |
+            release/*.zip
+            release/*.tar.gz
+            release/*.7z
+          if-no-files-found: error
+
+  release:
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: portable-*
+          merge-multiple: true
+          path: release
       - name: Publish release archives
         env:
           GH_TOKEN: ${{ github.token }}
