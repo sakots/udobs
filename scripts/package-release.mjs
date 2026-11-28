@@ -53,7 +53,8 @@ try {
   }
   const options = { cwd: temporary, stdio: 'inherit' };
   execFileSync('7z', ['a', '-tzip', '-mx=1', join(output, `${name}.zip`), name], options);
-  execFileSync('tar', ['-czf', join(output, `${name}.tar.gz`), name], options);
+  const tar = windows ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
+  execFileSync(tar, ['-czf', join(output, `${name}.tar.gz`), name], options);
   execFileSync('7z', ['a', '-t7z', '-mx=1', join(output, `${name}.7z`), name], options);
   console.log(`Node.js ${nodeVersion}同梱の配布物を作成しました: ${output}/${name}.{zip,tar.gz,7z}`);
 } finally {

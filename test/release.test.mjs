@@ -70,7 +70,8 @@ test('同梱配布物は3形式とも外部Nodeなしで依存を読み、設定
       await mkdir(extraction);
       const archive = join(root, 'release', `${name}.${extension}`);
       if (extension === 'tar.gz') {
-        execFileSync('tar', ['-xzf', archive, '-C', extraction]);
+        const tar = process.platform === 'win32' ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
+        execFileSync(tar, ['-xzf', archive, '-C', extraction]);
       } else {
         execFileSync('7z', ['x', archive, `-o${extraction}`], { stdio: 'pipe' });
       }
