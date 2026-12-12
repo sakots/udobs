@@ -4,6 +4,8 @@ import type { ObsClientOptions } from './config.js';
 interface Logger { info(message: string): void; warn(message: string): void; error(message: string): void; }
 interface ObsMessage { op: number; d: Record<string, unknown>; }
 
+const obsNotReady = 207;
+
 function sha256Base64(value: string): string { return createHash('sha256').update(value).digest('base64'); }
 export function createObsAuthentication(password: string, salt: string, challenge: string): string {
   // OBS WebSocket v5の認証では、SHA-256とBase64変換を二段階で行う。
@@ -20,6 +22,7 @@ export class ObsClient {
   #requests = new Map<string, { inputNames: string[]; timer: NodeJS.Timeout }>();
   #reconnectTimer?: NodeJS.Timeout;
   #connectionTimer?: NodeJS.Timeout;
+  #updateRetryTimer?: NodeJS.Timeout;
   #failureLogTimer?: NodeJS.Timeout;
   #reconnecting = false;
   #retryFailures = 0;
@@ -43,7 +46,7 @@ export class ObsClient {
     this.#socket = undefined;
     previous?.close();
     this.#ready = false;
-    this.#clearRequests();
+    this.#clearUpdateWaits();
     try { this.#socket = new WebSocket(this.url); }
     catch (error) {
       this.#reportConnectionFailure(`OBS接続の開始に失敗しました: ${JSON.stringify(this.url)} (${messageOf(error)})`);
@@ -59,7 +62,7 @@ export class ObsClient {
         this.#reportConnectionFailure(`OBS${stage}が5000msでタイムアウトしました。`);
         this.#socket = undefined;
         this.#ready = false;
-        this.#clearRequests();
+        this.#clearUpdateWaits();
         socket.close();
         this.#reconnectTimer = setTimeout(() => this.connect(), this.reconnectMs);
       }, 5000);
@@ -77,7 +80,7 @@ export class ObsClient {
       this.#socket = undefined;
       clearTimeout(this.#connectionTimer);
       this.#ready = false;
-      this.#clearRequests();
+      this.#clearUpdateWaits();
       this.#reportConnectionFailure(`OBS${wasReady ? 'との接続が切れました' : 'への再接続に失敗しました'}（code: ${code}）。${reason ? ` 理由: ${reason}` : ''}`);
       this.#reconnectTimer = setTimeout(() => this.connect(), this.reconnectMs);
     });
@@ -91,7 +94,7 @@ export class ObsClient {
     clearTimeout(this.#connectionTimer);
     clearTimeout(this.#failureLogTimer);
     this.#flushConnectionFailures();
-    this.#clearRequests();
+    this.#clearUpdateWaits();
     this.#socket?.close();
     this.#socket = undefined;
   }
@@ -167,12 +170,27 @@ export class ObsClient {
       clearTimeout(request.timer);
       this.#requests.delete(requestId);
       const results = message.op === 9 ? message.d.results as { requestStatus?: { result?: boolean; comment?: string; code?: number } }[] : [message.d];
-      const success = Array.isArray(results) && results.length === request.inputNames.length && results.every(result => (result.requestStatus as { result?: boolean } | undefined)?.result === true);
-      if (success) this.log.info(`OBS更新確認: 要求=${requestId}, ソース数=${request.inputNames.length}`);
-      else if (!Array.isArray(results) || results.length !== request.inputNames.length) this.log.error(`OBS更新エラー: 要求=${requestId}, 応答件数が一致しません。`);
+      const matchingCount = Array.isArray(results) && results.length === request.inputNames.length;
+      if (matchingCount && results.every(result => (result.requestStatus as { result?: boolean } | undefined)?.result === true)) {
+        this.log.info(`OBS更新確認: 要求=${requestId}, ソース数=${request.inputNames.length}`);
+      } else if (!matchingCount) this.log.error(`OBS更新エラー: 要求=${requestId}, 応答件数が一致しません。`);
+      let retry = false;
       for (const [index, result] of (Array.isArray(results) ? results : []).entries()) {
         const status = result.requestStatus as { result?: boolean; comment?: string; code?: number } | undefined;
-        if (!status?.result) this.log.error(`OBS更新エラー（${request.inputNames[index]}）: ${status?.comment || status?.code}`);
+        if (status?.result) continue;
+        const inputName = request.inputNames[index];
+        this.log.error(`OBS更新エラー（${inputName}）: ${status?.comment || status?.code}`);
+        if (matchingCount && status?.code === obsNotReady) {
+          this.#pendingTexts.set(inputName, this.#desiredTexts.get(inputName)!);
+          retry = true;
+        }
+      }
+      if (retry) {
+        // 認証済みでもOBSは更新を受け付けない場合がある。待機中は字幕を最新値へ集約する。
+        this.#updateRetryTimer = setTimeout(() => {
+          this.#updateRetryTimer = undefined;
+          this.#flushTexts();
+        }, 1000);
       }
       this.#flushTexts();
     }
@@ -180,14 +198,14 @@ export class ObsClient {
 
   #flushTexts(): void {
     // 応答待ちは一度に一件。待っている間の更新は最新値へ集約する。
-    if (!this.#ready || this.#socket?.readyState !== WebSocket.OPEN || this.#requests.size || !this.#pendingTexts.size) return;
+    if (!this.#ready || this.#socket?.readyState !== WebSocket.OPEN || this.#requests.size || this.#updateRetryTimer || !this.#pendingTexts.size) return;
     const texts = [...this.#pendingTexts];
     const requestId = `udtalk-${++this.#sequence}`;
     const timer = setTimeout(() => {
       // 応答を確認できない場合は、再接続後に保持値を送り直す。
       this.log.warn('OBS更新の応答がありません。再接続して最新字幕を再送します。');
       this.#ready = false;
-      this.#clearRequests();
+      this.#clearUpdateWaits();
       this.#socket?.close();
     }, 5000);
     this.#requests.set(requestId, { inputNames: texts.map(([name]) => name), timer });
@@ -200,7 +218,9 @@ export class ObsClient {
       : { op: 8, d: { requestId, executionType: 1, haltOnFailure: false, requests } });
   }
 
-  #clearRequests(): void {
+  #clearUpdateWaits(): void {
+    clearTimeout(this.#updateRetryTimer);
+    this.#updateRetryTimer = undefined;
     for (const request of this.#requests.values()) clearTimeout(request.timer);
     this.#requests.clear();
   }
