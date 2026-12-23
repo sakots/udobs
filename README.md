@@ -1,5 +1,10 @@
 # UDトークの会話をOBSに表示する
 
+![Last commit](https://img.shields.io/github/last-commit/sakots/udobs)
+![version](https://img.shields.io/github/v/release/sakots/udobs)
+![Downloads](https://img.shields.io/github/downloads/sakots/udobs/total)
+![License](https://img.shields.io/github/license/sakots/udobs)
+
 UDトークで認識した会話を、OBSのテキストソースに字幕として表示するアプリです。WindowsとLinuxで動作します。
 
 ```text
