@@ -81,3 +81,38 @@ OBSへの接続待ちと、接続後の認証完了待ちはそれぞれ5秒で�
 再認証できたら復旧を記録し、保持している最新字幕と前字幕を再送します。OBSが起動直後などで `207 (NotReady)` を返した場合は、接続したまま1秒待って最新の字幕を再送します。新しい発話を待つ必要はありません。
 
 OBSを閉じた後も再接続を続けるため、配信終了後はこのアプリも `Ctrl+C` で終了してください。
+
+### 別PCのOBSに接続できない場合（ファイアウォール）
+
+`字幕を送信待ちに登録` は出るのに、`OBS接続待ちが5000msでタイムアウトしました` が続く場合は、UDトークからの取得はできていて、OBSへの接続だけが失敗しています。OBSの停止、IPアドレスの変更、ファイアウォールによる遮断のいずれでも同じ表示になるため、順に確認してください。以下の `192.168.1.10` は、OBS側のPCのIPアドレスに置き換えます。
+
+まずOBSを起動し、字幕アプリ側のPCからポートに届くか確認します。
+
+```bash
+# Linux
+nc -vz -w 3 192.168.1.10 4455
+```
+
+```powershell
+# Windows
+Test-NetConnection 192.168.1.10 -Port 4455
+```
+
+Linuxで `succeeded`、Windowsで `TcpTestSucceeded : True` と出れば、ポートには届いています。届かない場合は、OBS側のWindowsのPowerShellで確認してください。
+
+```powershell
+ipconfig
+Get-NetTCPConnection -LocalPort 4455 -State Listen
+```
+
+- IPv4アドレスが `OBS_URL` と違う場合は、`.env` の `OBS_URL` を直してアプリを再起動します。
+- 待ち受け（`Listen`）が表示されない場合は、OBSの「ツール」→「WebSocketサーバー設定」で、サーバーの有効化とポート番号を確認します。
+- どちらも正常なら、ファイアウォールによる遮断が疑われます。OBS側のPCで管理者としてPowerShellを開き、同じLAN内からの接続を許可します。ポート番号を変えている場合は `4455` を読み替えてください。
+
+```powershell
+New-NetFirewallRule -DisplayName "OBS WebSocket" -Direction Inbound -Protocol TCP -LocalPort 4455 -RemoteAddress LocalSubnet -Action Allow
+```
+
+追加後、字幕アプリ側のPCからもう一度ポートを確認してください。この規則はPCを再起動しても残ります。
+
+まだ届かない場合は、「セキュリティが強化された Windows Defender ファイアウォール」の「受信の規則」に、OBSをブロックする有効な規則がないか確認してください。ブロックは許可より優先されます。市販のセキュリティソフトを使っている場合は、そちらのファイアウォールも確認してください。
